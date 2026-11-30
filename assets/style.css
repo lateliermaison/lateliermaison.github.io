@@ -822,13 +822,15 @@ html.passage .filtres, html.passage .look-visuel { transition: none; }
 @media (prefers-reduced-motion: reduce) { .scene .pastille { transition: color .2s ease, background .2s ease; } }
 
 /* 21/11/2026 : « Enregistrer » sur l'image, en bas à droite (comme sur Pinterest), en plus du lien en bas de page */
-.epingler { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+.epingler, .partager { position: relative; display: inline-flex; align-items: center; gap: 6px;
   padding: 9px 14px 9px 11px; border-radius: 999px; background: rgba(251, 248, 243, .92); color: var(--noyer);
   font: 600 .82rem/1 var(--texte); text-decoration: none; box-shadow: 0 2px 10px rgba(46, 34, 25, .18);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: background .2s ease, color .2s ease, transform .2s ease; }
-.epingler:hover { background: var(--noyer); color: var(--craie); }
-.epingler:active { transform: scale(.96); }
-.epingler svg { flex: none; }
+.epingler:hover, .partager:hover { background: var(--noyer); color: var(--craie); }
+.epingler:active, .partager:active { transform: scale(.96); }
+.epingler svg, .partager svg { flex: none; }
+.partager { border: 0; cursor: pointer; }
+.actions-image { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 8px; }
 
 /* 21/11/2026 : recherche — micro pour dicter et « Compris : » pour les descriptions */
 .recherche-micro { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--taupe); cursor: pointer; transition: background .2s ease, color .2s ease; }
@@ -882,3 +884,84 @@ html.passage .filtres, html.passage .look-visuel { transition: none; }
 .intro-scene { --hs: min(var(--h), 100cqw * .9); height: var(--hs); }
 .intro-arche { height: calc(var(--hs) * .88); width: calc(var(--hs) * .88 * 2 / 3); }
 @container (max-width: 599px) { .intro-scene { --hs: min(var(--h), 100cqw * .93); } }
+
+/* 30/11/2026 : panneau « Partager » (story, Snapchat, WhatsApp…) : feuille du bas sur téléphone, carte au centre sur ordinateur.
+   Verre dépoli seulement sur le panneau (couche du dessus), la page reste visible derrière. */
+.partager-rond { position: absolute; left: 12px; bottom: 12px; z-index: 2; width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; background: rgba(251, 248, 243, .92); color: var(--noyer);
+  box-shadow: 0 2px 10px rgba(46, 34, 25, .18); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: background .2s ease, color .2s ease, transform .2s ease; }
+.partager-rond:hover { background: var(--noyer); color: var(--craie); }
+.partager-rond:active { transform: scale(.94); }
+.partager-rond svg { margin-top: -2px; }
+.partager-pill { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 22px; padding: 11px 18px 11px 15px; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--laiton); background: transparent; color: var(--noyer); font: 600 .92rem/1 var(--texte); transition: background .2s ease, color .2s ease, transform .15s ease; }
+.partager-pill:hover { background: var(--noyer); border-color: var(--noyer); color: var(--craie); }
+.partager-pill:active { transform: scale(.97); }
+.partager-pill svg { flex: none; margin-top: -2px; }
+.partage-fond { position: fixed; inset: 0; z-index: 90; background: rgba(46, 34, 25, .38); opacity: 0; transition: opacity .25s ease; }
+.partage-fond.ouvert { opacity: 1; }
+.partage { position: fixed; z-index: 91; left: 0; right: 0; bottom: 0; max-height: 92svh; overflow: auto; overscroll-behavior: contain;
+  padding: 10px 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0;
+  background: rgba(251, 248, 243, .9); -webkit-backdrop-filter: saturate(1.6) blur(28px); backdrop-filter: saturate(1.6) blur(28px);
+  box-shadow: 0 -10px 40px rgba(46, 34, 25, .22), inset 0 1px 0 rgba(255, 255, 255, .7); color: var(--noyer);
+  transform: translateY(105%); transition: transform .32s cubic-bezier(.2, .8, .2, 1); font-family: var(--texte); }
+.partage.ouvert { transform: none; }
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .partage { background: var(--craie); } }
+.partage-poignee { width: 38px; height: 5px; border-radius: 3px; background: rgba(46, 34, 25, .22); margin: 0 auto 10px; }
+.partage-tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.partage h2 { margin: 0; font: 400 1.5rem/1.15 var(--titre); }
+.partage-look { margin: 4px 0 0; color: var(--taupe); font-size: .88rem; }
+.partage-fermer { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(46, 34, 25, .08); color: var(--noyer);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.partage-fermer:hover { background: rgba(46, 34, 25, .14); }
+.partage-etiquette { margin: 18px 0 8px; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--laiton-texte); }
+.partage-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.partage-style { padding: 0; border: 0; background: none; cursor: pointer; text-align: center; color: var(--noyer); font: 600 .82rem/1.2 var(--texte); }
+.partage-style img { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 14px; background: var(--avoine);
+  box-shadow: 0 4px 14px rgba(46, 34, 25, .16); outline: 2.5px solid transparent; outline-offset: 3px; transition: outline-color .2s ease, transform .2s ease; }
+.partage-style span { display: block; margin-top: 8px; }
+.partage-style[aria-checked="true"] img { outline-color: var(--laiton); transform: translateY(-2px); }
+.partage-style[aria-checked="true"] span { color: var(--laiton-texte); }
+.partage-style:focus-visible { outline: none; }
+.partage-style:focus-visible img { outline-color: var(--noyer); }
+.partage-story { margin-top: 18px; width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 0; border-radius: 18px; cursor: pointer;
+  background: var(--noyer); color: var(--craie); text-align: left; font: inherit; transition: transform .15s ease, opacity .2s ease; }
+.partage-story:active { transform: scale(.98); }
+.partage-story svg { flex: none; }
+.partage-story b { display: block; font-size: 1.02rem; }
+.partage-story small { display: block; margin-top: 2px; font-size: .8rem; opacity: .8; }
+.partage-story.charge { opacity: .65; }
+.partage-canaux { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin-top: 16px; }
+.partage-canal { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 2px; border: 0; background: none; cursor: pointer;
+  color: var(--noyer); text-decoration: none; font: 500 .76rem/1.2 var(--texte); text-align: center; }
+.partage-canal svg { width: 52px; height: 52px; padding: 13px; border-radius: 16px; background: rgba(255, 255, 255, .85);
+  box-shadow: 0 1px 0 rgba(46, 34, 25, .06), 0 2px 10px rgba(46, 34, 25, .08); transition: background .2s ease, transform .15s ease; }
+.partage-canal:hover svg { background: #fff; }
+.partage-canal:active svg { transform: scale(.94); }
+.partage-canal[hidden] { display: none; }
+.partage-astuce { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: rgba(160, 123, 63, .1); color: var(--noyer); font-size: .84rem; line-height: 1.45; }
+.partage-toast { position: fixed; z-index: 95; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); max-width: min(92vw, 440px);
+  transform: translate(-50%, 20px); opacity: 0; pointer-events: none; padding: 12px 18px; border-radius: 16px;
+  background: rgba(46, 34, 25, .92); color: var(--craie); font: 500 .9rem/1.4 var(--texte); text-align: center;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); transition: opacity .25s ease, transform .25s ease; }
+.partage-toast.visible { opacity: 1; transform: translate(-50%, 0); }
+html.partage-actif { overflow: hidden; }
+@media (min-width: 700px) {
+  .partage { left: 50%; right: auto; top: 50%; bottom: auto; width: min(480px, 92vw); padding: 22px 24px 24px; border-radius: 28px;
+    transform: translate(-50%, -46%) scale(.97); opacity: 0; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+  .partage.ouvert { transform: translate(-50%, -50%); opacity: 1; }
+  .partage-poignee { display: none; }
+  .partage-toast { top: 24px; bottom: auto; transform: translate(-50%, -20px); }
+  .partage-toast.visible { transform: translate(-50%, 0); }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .partage { left: 50%; right: auto; top: 8px; bottom: 8px; width: min(600px, 94vw); max-height: none; border-radius: 24px; padding: 14px 20px 16px;
+    transform: translate(-50%, 4%); opacity: 0; transition: transform .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease; }
+  .partage.ouvert { transform: translate(-50%, 0); opacity: 1; }
+  .partage-poignee { display: none; }
+  .partage-styles { grid-template-columns: repeat(3, 84px); }
+}
+@media (prefers-reduced-motion: reduce) { .partage, .partage-fond, .partage-toast { transition: none; } }
+/* Ordinateur : pas de story, seulement le lien (retour d'AIRKATE, 30/11) */
+.partage.ordinateur .tel { display: none; }
+.partage.ordinateur .partage-canaux { margin-top: 20px; }

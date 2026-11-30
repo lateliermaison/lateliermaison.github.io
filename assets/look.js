@@ -338,8 +338,196 @@
     if (liste) ['mouseover', 'focusin', 'click'].forEach(function (t) { liste.addEventListener(t, function () { if (sc.classList.contains('calme') || t !== 'mouseover') reveiller(2600); }); });
   }
 
+  /* ---------- Bouton « Partager » (30/11/2026, test 2026-11-30_bouton_partager) ----------
+     Un site ne peut pas poser tout seul l'autocollant Lien d'Instagram (vérifié dans la documentation de Meta) :
+     « Story » envoie l'IMAGE SEULE au menu de partage du téléphone (Instagram y propose « Story ») et copie l'adresse
+     du look, à coller dans l'autocollant Lien. Snapchat, WhatsApp, Messages, Facebook, e-mail : le lien part tout seul.
+     L'image est chargée dès l'ouverture du panneau : Safari refuse le partage si le fichier arrive après le toucher.
+     Le visiteur choisit le style de l'image (articles, carte, affiche) ; son choix est retenu. */
+  var PARTAGE = null;
+  var TACTILE = IOS || /Android/i.test(UA) || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  function compterEvenement(chemin, titre) {
+    var gc = window.goatcounter;
+    if (!gc || exclu()) return;
+    try {
+      if (gc.filter && gc.filter()) return;
+      var v = { path: chemin, title: titre, event: true }, u = gc.url && gc.url(v);
+      if (u && navigator.sendBeacon) navigator.sendBeacon(u); else if (gc.count) gc.count(v);
+    } catch (e) {}
+  }
+  function copierTexte(t) {
+    try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).catch(function () { copieAncienne(t); }); return true; } } catch (e) {}
+    return copieAncienne(t);
+  }
+  function copieAncienne(t) {
+    var z = document.createElement('textarea'); z.value = t; z.setAttribute('readonly', ''); z.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+    document.body.appendChild(z); z.select(); z.setSelectionRange(0, t.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} z.remove(); return ok;
+  }
+  var ICONES = {
+    story: '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="2.2 3.2"/><path d="M12 3.5A8.5 8.5 0 0 1 20.5 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    snapchat: '<path d="M12 3.8c2.7 0 4.6 2 4.6 4.7v2.2l1.6-.5c.5-.1.9.4.6.8-.4.6-1.3.9-2 1.2.5 1.6 1.9 2.9 3.5 3.4-.5.8-1.7.9-2.6 1.1l-.4 1.2c-1-.2-2.1-.1-3.1.6-.8.5-1.4.8-2.2.8s-1.4-.3-2.2-.8c-1-.7-2.1-.8-3.1-.6l-.4-1.2c-.9-.2-2.1-.3-2.6-1.1 1.6-.5 3-1.8 3.5-3.4-.7-.3-1.6-.6-2-1.2-.3-.4.1-.9.6-.8l1.6.5V8.5c0-2.7 1.9-4.7 4.6-4.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    whatsapp: '<path d="M4.5 19.5l1.1-3.6A8 8 0 1 1 8.6 19l-4.1.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.3 8.6c.3 2.6 2.4 4.9 5.1 5.4l.9-1.2 1.7.8-.3 1.3c-3.6.4-7.7-3.3-8.3-6.9l1.2-.5.9 1.6z" fill="currentColor"/>',
+    envoyer: '<path d="M4 6.5h16v10H9l-5 3.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8.5" cy="11.5" r="1" fill="currentColor"/><circle cx="12" cy="11.5" r="1" fill="currentColor"/><circle cx="15.5" cy="11.5" r="1" fill="currentColor"/>',
+    facebook: '<path d="M13.5 20.5v-7h2.4l.4-2.8h-2.8V9c0-.8.3-1.4 1.4-1.4h1.5V5.1c-.3 0-1.2-.1-2.2-.1-2.2 0-3.6 1.3-3.6 3.7v2h-2.4v2.8h2.4v7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>',
+    email: '<rect x="3.5" y="5.5" width="17" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+    copier: '<path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    image: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  };
+  function ic(n) { return '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + ICONES[n] + '</svg>'; }
+  function panneauPartage() {
+    if (PARTAGE) return PARTAGE;
+    var fond = document.createElement('div'); fond.className = 'partage-fond'; fond.hidden = true;
+    var d = document.createElement('div'); d.className = 'partage'; d.hidden = true;
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'partage-titre');
+    d.innerHTML = '<div class="partage-poignee" aria-hidden="true"></div>'
+      + '<div class="partage-tete"><div><h2 id="partage-titre">Partager ce look</h2><p class="partage-look"></p></div>'
+      + '<button type="button" class="partage-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>'
+      + '<p class="tel partage-etiquette" id="partage-choix">Image de la story</p>'
+      + '<div class="tel partage-styles" role="radiogroup" aria-labelledby="partage-choix"></div>'
+      + '<button type="button" class="tel partage-story">' + ic('story') + '<span><b>Partager en story</b><small>Instagram, TikTok, Snapchat… · lien copié</small></span></button>'
+      + '<div class="partage-canaux">'
+      + '<a class="tel partage-canal" data-canal="snapchat" target="_blank" rel="noopener">' + ic('snapchat') + '<span>Snapchat</span></a>'
+      + '<a class="partage-canal" data-canal="whatsapp" target="_blank" rel="noopener">' + ic('whatsapp') + '<span>WhatsApp</span></a>'
+      + '<button type="button" class="partage-canal" data-canal="envoyer">' + ic('envoyer') + '<span>Envoyer</span></button>'
+      + '<a class="partage-canal" data-canal="facebook" target="_blank" rel="noopener">' + ic('facebook') + '<span>Facebook</span></a>'
+      + '<a class="partage-canal" data-canal="email">' + ic('email') + '<span>E-mail</span></a>'
+      + '<button type="button" class="partage-canal" data-canal="copier">' + ic('copier') + '<span>Copier le lien</span></button>'
+      + '<button type="button" class="tel partage-canal" data-canal="image">' + ic('image') + '<span>Enregistrer l’image</span></button>'
+      + '</div>'
+      + '<p class="tel partage-astuce">Application absente ? Touchez <b>Plus</b>.<br>Pour le lien : autocollant <b>Lien</b>, puis <b>Coller</b>.</p>';
+    var toast = document.createElement('div'); toast.className = 'partage-toast'; toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
+    document.body.appendChild(fond); document.body.appendChild(d); document.body.appendChild(toast);
+    var P = { d: d, fond: fond, toast: toast, data: null, style: '', fichiers: {}, opener: null, minuteur: 0 };
+    function montrer(t, ms) {
+      toast.textContent = t; toast.classList.add('visible'); clearTimeout(P.minuteur);
+      P.minuteur = setTimeout(function () { toast.classList.remove('visible'); }, ms || 3200);
+    }
+    function srcStyle(s) { return '../assets/img/stories/' + P.data.id + '-' + s + '.jpg'; }
+    function nomFichier() { return 'lateliermaison-look-' + P.data.num + '-' + P.style + '.jpg'; }
+    function precharger(s) {
+      var cle = P.data.id + '-' + s;
+      if (P.fichiers[cle]) return P.fichiers[cle];
+      P.fichiers[cle] = fetch(srcStyle(s)).then(function (r) { if (!r.ok) throw 0; return r.blob(); })
+        .then(function (b) { var f = null; try { f = new File([b], 'lateliermaison-look-' + P.data.num + '-' + s + '.jpg', { type: 'image/jpeg' }); } catch (e) {} return { blob: b, file: f }; })
+        .catch(function () { delete P.fichiers[cle]; return null; });
+      return P.fichiers[cle];
+    }
+    function pret() {
+      var bouton = d.querySelector('.partage-story');
+      bouton.classList.add('charge'); bouton.setAttribute('aria-busy', 'true');
+      precharger(P.style).then(function (x) { P.pret = x; bouton.classList.remove('charge'); bouton.removeAttribute('aria-busy'); });
+    }
+    function choisirStyle(s) {
+      P.style = s; P.pret = null; try { localStorage.setItem('am_style_story', s); } catch (e) {}
+      d.querySelectorAll('.partage-style').forEach(function (b) { b.setAttribute('aria-checked', b.dataset.style === s ? 'true' : 'false'); b.tabIndex = b.dataset.style === s ? 0 : -1; });
+      pret();
+    }
+    function telecharger(x) {
+      if (!x) return;
+      var u = URL.createObjectURL(x.blob), a = document.createElement('a');
+      a.href = u; a.download = nomFichier(); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+    }
+    function compter(canal) { compterEvenement('partage/' + P.data.id + '/' + canal, 'Partage · ' + P.data.titre + ' · ' + canal); }
+    function fermer() {
+      d.classList.remove('ouvert'); fond.classList.remove('ouvert');
+      setTimeout(function () { d.hidden = true; fond.hidden = true; }, RM ? 0 : 260);
+      document.documentElement.classList.remove('partage-actif');
+      if (P.opener) try { P.opener.focus({ preventScroll: true }); } catch (e) {}
+    }
+    P.ouvrir = function (btn) {
+      var ds = btn.dataset;
+      P.data = { id: ds.partage, url: ds.url, titre: ds.titre, num: ds.num, nb: ds.nb };
+      P.opener = btn;
+      d.querySelector('.partage-look').textContent = 'Look n°' + ds.num + ' · ' + ds.titre;
+      var styles = (ds.styles || 'articles:Articles').split(',').map(function (x) { var k = x.split(':'); return { s: k[0], n: k[1] || k[0] }; });
+      var g = d.querySelector('.partage-styles');
+      g.innerHTML = styles.map(function (x) {
+        return '<button type="button" role="radio" class="partage-style" data-style="' + x.s + '" aria-label="Image ' + x.n + '"><img src="' + srcStyle(x.s) + '" alt="" width="108" height="192" decoding="async"><span>' + x.n + '</span></button>';
+      }).join('');
+      g.querySelectorAll('.partage-style').forEach(function (b) { b.addEventListener('click', function () { choisirStyle(b.dataset.style); }); });
+      // Sur ordinateur, pas de story : seulement le lien (copier, Messages/AirDrop, WhatsApp, Facebook, e-mail) ; rien n'est préchargé
+      d.classList.toggle('ordinateur', !TACTILE);
+      if (TACTILE) {
+        var garde = ''; try { garde = localStorage.getItem('am_style_story') || ''; } catch (e) {}
+        choisirStyle(styles.some(function (x) { return x.s === garde; }) ? garde : styles[0].s);
+      }
+      var url = P.data.url, texte = 'Look n°' + P.data.num + ' · ' + P.data.titre + ' : les ' + P.data.nb + ' articles pour le recréer';
+      d.querySelector('[data-canal="snapchat"]').href = 'https://www.snapchat.com/share?link=' + encodeURIComponent(url);
+      d.querySelector('[data-canal="whatsapp"]').href = 'https://wa.me/?text=' + encodeURIComponent(texte + ' ' + url);
+      d.querySelector('[data-canal="facebook"]').href = 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(url);
+      d.querySelector('[data-canal="email"]').href = 'mailto:?subject=' + encodeURIComponent(texte) + '&body=' + encodeURIComponent(texte + '\n\n' + url);
+      d.querySelector('[data-canal="envoyer"]').hidden = !navigator.share;
+      d.querySelector('[data-canal="email"]').hidden = TACTILE && !!navigator.share;
+      fond.hidden = false; d.hidden = false;
+      document.documentElement.classList.add('partage-actif');
+      requestAnimationFrame(function () { requestAnimationFrame(function () { d.classList.add('ouvert'); fond.classList.add('ouvert'); }); });
+      setTimeout(function () { var c = d.querySelector(TACTILE ? '.partage-style[aria-checked="true"]' : '[data-canal="copier"]'); if (c) c.focus({ preventScroll: true }); }, RM ? 0 : 120);
+      compter('ouverture');
+    };
+    d.querySelector('.partage-fermer').addEventListener('click', fermer);
+    fond.addEventListener('click', fermer);
+    document.addEventListener('keydown', function (ev) {
+      if (d.hidden) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); fermer(); return; }
+      if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && ev.target.classList && ev.target.classList.contains('partage-style')) {
+        var bs = [].slice.call(d.querySelectorAll('.partage-style')), i = bs.indexOf(ev.target) + (ev.key === 'ArrowRight' ? 1 : -1);
+        var b = bs[(i + bs.length) % bs.length]; b.click(); b.focus(); ev.preventDefault();
+      }
+      if (ev.key === 'Tab') {  // le focus reste dans le panneau
+        var f = [].slice.call(d.querySelectorAll('button:not([hidden]):not([tabindex="-1"]),a[href]:not([hidden])')).filter(function (x) { return x.offsetParent; });
+        if (!f.length) return;
+        if (ev.shiftKey && document.activeElement === f[0]) { f[f.length - 1].focus(); ev.preventDefault(); }
+        else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { f[0].focus(); ev.preventDefault(); }
+      }
+    });
+    // glisser vers le bas pour fermer (téléphone)
+    var y0 = null;
+    d.addEventListener('touchstart', function (ev) { y0 = d.scrollTop <= 0 ? ev.touches[0].clientY : null; }, { passive: true });
+    d.addEventListener('touchmove', function (ev) { if (y0 === null) return; var dy = ev.touches[0].clientY - y0; if (dy > 0) d.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+    d.addEventListener('touchend', function (ev) {
+      if (y0 === null) return; var dy = (ev.changedTouches[0].clientY - y0); d.style.transform = ''; y0 = null;
+      if (dy > 90) fermer();
+    });
+    d.querySelector('.partage-story').addEventListener('click', function () {
+      var x = P.pret, url = P.data.url;
+      if (!x) { montrer('Un instant, l’image se prépare…'); return; }
+      copierTexte(url);
+      var f = x.file;
+      if (f && navigator.canShare && navigator.share && navigator.canShare({ files: [f] })) {
+        navigator.share({ files: [f] }).then(function () {
+          montrer('Lien copié : autocollant « Lien », puis « Coller ».', 7000);
+        }).catch(function (err) { if (!err || err.name !== 'AbortError') { telecharger(x); montrer('Image enregistrée et lien copié.', 5000); } });
+        montrer('Lien copié : autocollant « Lien », puis « Coller ».', 9000);
+      } else {
+        telecharger(x);
+        montrer('Image enregistrée et lien copié : publiez-la en story, puis ajoutez l’autocollant « Lien ».', 7000);
+      }
+      compter('story-' + P.style);
+    });
+    d.querySelectorAll('.partage-canal').forEach(function (b) {
+      b.addEventListener('click', function (ev) {
+        var c = b.dataset.canal;
+        if (c === 'copier') { copierTexte(P.data.url); montrer('Lien copié'); }
+        else if (c === 'image') { if (P.pret) { telecharger(P.pret); montrer('Image enregistrée'); } else montrer('Un instant, l’image se prépare…'); }
+        else if (c === 'envoyer') {
+          ev.preventDefault();
+          navigator.share({ title: P.data.titre, text: 'Look n°' + P.data.num + ' · ' + P.data.titre, url: P.data.url }).catch(function () {});
+        }
+        compter(c);
+      });
+    });
+    PARTAGE = P; return P;
+  }
+  function partage(main) {
+    main.querySelectorAll('[data-partage]').forEach(function (b) {
+      b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); panneauPartage().ouvrir(b); });
+    });
+  }
+
   function initPage(main) {
-    adapterNavigation(main); pastilles(main); espacerPastilles(main); imageCalme(main); fleche(main); liensAmazon(main); arriveeAmazon(main); arriveeArticle(main); prechargerVoisins();
+    partage(main); adapterNavigation(main); pastilles(main); espacerPastilles(main); imageCalme(main); fleche(main); liensAmazon(main); arriveeAmazon(main); arriveeArticle(main); prechargerVoisins();
     // « Tous les looks » : l'accueil se placera sur la carte de ce look (10/11/2026)
     var r = main.querySelector('.retour');
     if (r) r.addEventListener('click', function () {
