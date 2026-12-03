@@ -86,13 +86,17 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--laiton); outlin
 .article-num { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--laiton); display: grid; place-items: center; font-weight: 600; font-size: .95rem; }
 .article h2 { font: 600 1.05rem/1.35 var(--texte); margin: 4px 0 2px; }
 .article p { margin: 0; color: var(--taupe); font-size: .95rem; }
-/* Aperçu de l'article : visible seulement pour le numéro touché */
-.apercu { grid-column: 2; margin: 10px 0 0; display: none; }
-.article.ouvert .apercu { display: block; animation: apercu-in .28s ease both; }
+/* Aperçu de l'article : toujours affiché (test du 03/12/2026, version simple).
+   Il apparaît en fondu quand il entre à l'écran et disparaît en fondu quand il en sort (look.js pose .vu).
+   L'image n'est chargée qu'à l'approche de l'écran (loading="lazy"). */
+.apercu { grid-column: 2; margin: 10px 0 0; display: block; }
 .apercu img { display: block; height: 150px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; border-radius: 12px; background: var(--laiton-clair); }
-@keyframes apercu-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@keyframes apercu-fondu { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .article.ouvert .apercu { animation: apercu-fondu .25s ease both; } }
+html.apercus-fondu .apercu img { opacity: 0; transform: translateY(12px); transition: opacity .35s ease, transform .35s ease; }
+html.apercus-fondu .apercu.vu img { opacity: 1; transform: none; transition: opacity .6s ease, transform .7s cubic-bezier(.16, 1, .3, 1); }
+@media (prefers-reduced-motion: reduce) { html.apercus-fondu .apercu img, html.apercus-fondu .apercu.vu img { transform: none; } }
+/* L'article lu (au milieu de l'écran) : son numéro se remplit comme le numéro choisi sur l'image du look */
+.article-num { transition: background .3s ease, color .3s ease; }
+.article.en-vue .article-num { background: var(--laiton); color: var(--craie); }
 .article-bas { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
 .prix { font-weight: 600; }
 .bouton {

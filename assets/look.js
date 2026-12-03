@@ -163,6 +163,38 @@
     });
   }
 
+  /* ---------- Aperçus des articles (test du 03/12/2026, version simple) ----------
+     Toujours affichés ; chacun apparaît en fondu quand il entre à l'écran et disparaît quand il en sort.
+     Ceux déjà à l'écran au chargement sont montrés tout de suite (pas de clignotement). */
+  var obsApercus = null, obsLecture = null;
+  function apercus(main) {
+    if (obsApercus) { obsApercus.disconnect(); obsApercus = null; }
+    if (obsLecture) { obsLecture.disconnect(); obsLecture = null; }
+    var liste = main.querySelectorAll('.apercu');
+    if (!liste.length || !('IntersectionObserver' in window)) return;
+    var h = window.innerHeight || document.documentElement.clientHeight;
+    liste.forEach(function (f) { var r = f.getBoundingClientRect(); if (r.top < h && r.bottom > 0) f.classList.add('vu'); });
+    document.documentElement.classList.add('apercus-fondu');
+    obsApercus = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { e.target.classList.toggle('vu', e.isIntersecting); });
+    }, { threshold: 0.2 });
+    liste.forEach(function (f) { obsApercus.observe(f); });
+    // l'article au milieu de l'écran est « en vue » : son numéro devient marron (comme sur l'image)
+    var arts = main.querySelectorAll('.article[data-n]');
+    var dedans = [];
+    obsLecture = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        var i = dedans.indexOf(e.target);
+        if (e.isIntersecting && i < 0) dedans.push(e.target); else if (!e.isIntersecting && i >= 0) dedans.splice(i, 1);
+      });
+      // un seul numéro marron : l'article qui passe sur la ligne du milieu de l'écran
+      var y = (window.innerHeight || 0) * .475, choisi = null;
+      dedans.forEach(function (li) { var r = li.getBoundingClientRect(); if (!choisi || (r.top <= y && r.bottom >= y)) choisi = li; });
+      arts.forEach(function (li) { li.classList.toggle('en-vue', li === choisi); });
+    }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
+    arts.forEach(function (li) { obsLecture.observe(li); });
+  }
+
   /* ---------- Carrousel entre looks ---------- */
   function charger(url) {
     if (!url) return Promise.resolve(null);
@@ -527,7 +559,7 @@
   }
 
   function initPage(main) {
-    partage(main); adapterNavigation(main); pastilles(main); espacerPastilles(main); imageCalme(main); fleche(main); liensAmazon(main); arriveeAmazon(main); arriveeArticle(main); prechargerVoisins();
+    partage(main); adapterNavigation(main); pastilles(main); apercus(main); espacerPastilles(main); imageCalme(main); fleche(main); liensAmazon(main); arriveeAmazon(main); arriveeArticle(main); prechargerVoisins();
     // « Tous les looks » : l'accueil se placera sur la carte de ce look (10/11/2026)
     var r = main.querySelector('.retour');
     if (r) r.addEventListener('click', function () {
