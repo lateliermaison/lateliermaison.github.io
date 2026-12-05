@@ -80,24 +80,31 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--laiton); outlin
 .look-intro { margin: 0 0 26px; max-width: 46ch; color: #4A3B30; }
 
 .articles { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--trait); }
-.article { display: grid; grid-template-columns: 40px 1fr; gap: 6px 14px; padding: 18px 8px; border-bottom: 1px solid var(--trait); border-radius: 10px; transition: background .25s ease; scroll-margin-top: 90px; }
+/* 05/12/2026 (demande d'AIRKATE) : une seule norme pour tous les articles, sur tous les écrans.
+   Numéro | aperçu de taille fixe (carré) | nom, détail et boutons. Un long texte ne rétrécit plus l'aperçu. */
+.article { --ap: clamp(112px, 30vw, 176px); display: grid; grid-template-columns: 34px var(--ap) minmax(0, 1fr); grid-template-areas: "num ap txt" "num ap bas"; grid-template-rows: auto 1fr; gap: 4px 16px; padding: 18px 10px; border-bottom: 1px solid var(--trait); border-radius: 12px; transition: background .25s ease; scroll-margin-top: 90px; }
 .article[data-n] { cursor: pointer; }
 .article.actif { background: var(--laiton-clair); }
-.article-num { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--laiton); display: grid; place-items: center; font-weight: 600; font-size: .95rem; }
+.article-num { grid-area: num; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--laiton); display: grid; place-items: center; font-weight: 600; font-size: .95rem; transition: background .25s ease, color .25s ease; }
+.article.actif .article-num { background: var(--laiton); color: var(--craie); }
+.article-txt { grid-area: txt; min-width: 0; }
 .article h2 { font: 600 1.05rem/1.35 var(--texte); margin: 4px 0 2px; }
 .article p { margin: 0; color: var(--taupe); font-size: .95rem; }
-/* Aperçu de l'article : toujours affiché (test du 03/12/2026, version simple).
-   Il apparaît en fondu quand il entre à l'écran et disparaît en fondu quand il en sort (look.js pose .vu).
-   L'image n'est chargée qu'à l'approche de l'écran (loading="lazy"). */
-.apercu { grid-column: 2; margin: 10px 0 0; display: block; }
-.apercu img { display: block; height: 150px; width: auto; max-width: 100%; object-fit: contain; object-position: left center; border-radius: 12px; background: var(--laiton-clair); }
+/* Aperçu de l'article : toujours la même case carrée ; l'image y tient entière, sur la couleur de fond de sa planche (build.py).
+   Il apparaît en fondu quand il entre à l'écran (look.js pose .vu). L'image n'est chargée qu'à l'approche (loading="lazy"). */
+.apercu { grid-area: ap; margin: 0; width: var(--ap); height: var(--ap); align-self: start; border-radius: 14px; background: var(--laiton-clair); overflow: hidden; display: grid; place-items: center; }
+.apercu img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 6%; box-sizing: border-box; }
 html.apercus-fondu .apercu img { opacity: 0; transform: translateY(12px); transition: opacity .35s ease, transform .35s ease; }
 html.apercus-fondu .apercu.vu img { opacity: 1; transform: none; transition: opacity .6s ease, transform .7s cubic-bezier(.16, 1, .3, 1); }
 @media (prefers-reduced-motion: reduce) { html.apercus-fondu .apercu img, html.apercus-fondu .apercu.vu img { transform: none; } }
-/* L'article lu (au milieu de l'écran) : son numéro se remplit comme le numéro choisi sur l'image du look */
-.article-num { transition: background .3s ease, color .3s ease; }
-.article.en-vue .article-num { background: var(--laiton); color: var(--craie); }
-.article-bas { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
+.article-bas { grid-area: bas; align-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+/* Téléphone : les boutons passent sous l'aperçu et le texte, sur toute la largeur */
+@media (max-width: 560px) {
+  .article { gap: 4px 12px; padding: 16px 6px; grid-template-areas: "num ap txt" ". bas bas"; grid-template-rows: auto auto; }
+  .article h2 { font-size: 1rem; }
+  .article p { font-size: .9rem; }
+  .article-bas { align-self: start; }
+}
 .prix { font-weight: 600; }
 .bouton {
   display: inline-block; text-decoration: none;

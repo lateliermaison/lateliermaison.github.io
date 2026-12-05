@@ -126,40 +126,46 @@
     obs.observe(visuel);
   }
 
-  /* ---------- Pastilles ---------- */
+  /* ---------- Pastilles et article en cours (05/12/2026, demande d'AIRKATE) ----------
+     Un seul article « en cours » à la fois, le même partout : son numéro marron dans la liste, sa ligne surlignée
+     et sa pastille sur l'image. Il change quand on défile (l'article au milieu de l'écran), quand la souris passe
+     sur un article (pas besoin de cliquer), quand on touche un article ou une pastille. */
+  var suivreDefilement = function () {};
   function pastilles(main) {
-    // choisir un article : numéro sur l'image et ligne de la liste allumés, aperçu de cet article seulement
+    var bloqueJusqua = 0, survole = null;
     function choisir(n) {
       var li = main.querySelector('#article-' + n), p = main.querySelector('.pastille[data-n="' + n + '"]');
-      main.querySelectorAll('.actif').forEach(function (x) { x.classList.remove('actif'); });
-      main.querySelectorAll('.article.ouvert').forEach(function (x) { if (x !== li) x.classList.remove('ouvert'); });
+      main.querySelectorAll('.pastille.actif, .article.actif').forEach(function (x) { if (x !== li && x !== p) x.classList.remove('actif'); });
       if (p) p.classList.add('actif');
-      if (li) { li.classList.add('actif'); li.classList.add('ouvert'); }
+      if (li) li.classList.add('actif');
       return li;
     }
+    // le défilement choisit l'article du milieu, sauf pendant un survol à la souris ou juste après un choix
+    suivreDefilement = function (li) {
+      if (!li || survole || Date.now() < bloqueJusqua) return;
+      choisir(li.dataset.n);
+    };
     main.querySelectorAll('.pastille').forEach(function (b) {
       b.addEventListener('click', function () {
         var li = choisir(b.dataset.n);
+        bloqueJusqua = Date.now() + 1200;  // le temps que la page arrive sur l'article
         if (li) li.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' });
       });
     });
     main.querySelectorAll('.article').forEach(function (li) {
-      // toucher ou cliquer un article dans la liste : il est choisi (sans faire défiler la page) ; le bouton Amazon garde son rôle
+      // toucher ou cliquer un article : il est choisi (sans faire défiler la page) ; le bouton Amazon garde son rôle
       li.addEventListener('click', function (ev) {
         if (ev.target.closest('a, button')) return;
-        var avant = li.getBoundingClientRect().top;
-        choisir(li.dataset.n);
-        // si l'aperçu qui se ferme était au-dessus, la page ne saute pas : l'article reste sous le doigt
-        var ecart = li.getBoundingClientRect().top - avant;
-        if (Math.abs(ecart) > 1) window.scrollBy(0, ecart);
+        choisir(li.dataset.n); bloqueJusqua = Date.now() + 800;
       });
-      ['mouseenter', 'focusin'].forEach(function (ev) {
-        li.addEventListener(ev, function () {
-          var p = main.querySelector('.pastille[data-n="' + li.dataset.n + '"]');
-          main.querySelectorAll('.pastille.actif').forEach(function (x) { x.classList.remove('actif'); });
-          if (p) p.classList.add('actif');
-        });
+      li.addEventListener('pointerenter', function (ev) {
+        if (ev.pointerType !== 'mouse') return;
+        survole = li; choisir(li.dataset.n);
       });
+      li.addEventListener('pointerleave', function (ev) {
+        if (ev.pointerType === 'mouse' && survole === li) survole = null;
+      });
+      li.addEventListener('focusin', function () { choisir(li.dataset.n); bloqueJusqua = Date.now() + 800; });
     });
   }
 
@@ -179,7 +185,7 @@
       es.forEach(function (e) { e.target.classList.toggle('vu', e.isIntersecting); });
     }, { threshold: 0.2 });
     liste.forEach(function (f) { obsApercus.observe(f); });
-    // l'article au milieu de l'écran est « en vue » : son numéro devient marron (comme sur l'image)
+    // l'article au milieu de l'écran devient l'article en cours (numéro marron, ligne surlignée, pastille sur l'image)
     var arts = main.querySelectorAll('.article[data-n]');
     var dedans = [];
     obsLecture = new IntersectionObserver(function (es) {
@@ -187,10 +193,10 @@
         var i = dedans.indexOf(e.target);
         if (e.isIntersecting && i < 0) dedans.push(e.target); else if (!e.isIntersecting && i >= 0) dedans.splice(i, 1);
       });
-      // un seul numéro marron : l'article qui passe sur la ligne du milieu de l'écran
+      // un seul article en cours : celui qui passe sur la ligne du milieu de l'écran
       var y = (window.innerHeight || 0) * .475, choisi = null;
       dedans.forEach(function (li) { var r = li.getBoundingClientRect(); if (!choisi || (r.top <= y && r.bottom >= y)) choisi = li; });
-      arts.forEach(function (li) { li.classList.toggle('en-vue', li === choisi); });
+      suivreDefilement(choisi);
     }, { rootMargin: '-45% 0px -50% 0px', threshold: 0 });
     arts.forEach(function (li) { obsLecture.observe(li); });
   }
