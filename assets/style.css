@@ -82,7 +82,7 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--laiton); outlin
 .articles { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--trait); }
 /* 05/12/2026 (demande d'AIRKATE) : une seule norme pour tous les articles, sur tous les écrans.
    Numéro | aperçu de taille fixe (carré) | nom, détail et boutons. Un long texte ne rétrécit plus l'aperçu. */
-.article { --ap: clamp(112px, 30vw, 176px); display: grid; grid-template-columns: 34px var(--ap) minmax(0, 1fr); grid-template-areas: "num ap txt" "num ap bas"; grid-template-rows: auto 1fr; gap: 4px 16px; padding: 18px 10px; border-bottom: 1px solid var(--trait); border-radius: 12px; transition: background .25s ease; scroll-margin-top: 90px; }
+.article { --ap: clamp(112px, 30vw, 196px); display: grid; grid-template-columns: 34px var(--ap) minmax(0, 1fr); grid-template-areas: "num ap txt" "num ap bas"; grid-template-rows: auto 1fr; gap: 4px 16px; padding: 18px 10px; border-bottom: 1px solid var(--trait); border-radius: 12px; transition: background .25s ease; scroll-margin-top: 90px; }
 .article[data-n] { cursor: pointer; }
 .article.actif { background: var(--laiton-clair); }
 .article-num { grid-area: num; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--laiton); display: grid; place-items: center; font-weight: 600; font-size: .95rem; transition: background .25s ease, color .25s ease; }
@@ -92,8 +92,14 @@ a:focus-visible, button:focus-visible { outline: 3px solid var(--laiton); outlin
 .article p { margin: 0; color: var(--taupe); font-size: .95rem; }
 /* Aperçu de l'article : toujours la même case carrée ; l'image y tient entière, sur la couleur de fond de sa planche (build.py).
    Il apparaît en fondu quand il entre à l'écran (look.js pose .vu). L'image n'est chargée qu'à l'approche (loading="lazy"). */
-.apercu { grid-area: ap; margin: 0; width: var(--ap); height: var(--ap); align-self: start; border-radius: 14px; background: var(--laiton-clair); overflow: hidden; display: grid; place-items: center; }
-.apercu img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 6%; box-sizing: border-box; }
+.apercu { grid-area: ap; margin: 0; width: var(--ap); height: var(--ap); align-self: start; border-radius: 14px; background: var(--laiton-clair); overflow: hidden; display: block; }
+.apercu img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 3%; box-sizing: border-box; }
+/* 12/12/2026 (demande d'AIRKATE) : aperçus recadrés serré (objet entier, sans voisin) ; un article large (canapé, guirlande, lot) a son aperçu en pleine largeur sous le nom */
+.article.ap-large { grid-template-columns: 34px minmax(0, 1fr); grid-template-areas: "num txt" ". ap" ". bas"; grid-template-rows: auto auto auto; }
+.article.ap-large .apercu { width: 100%; height: clamp(140px, 40vw, 230px); margin-top: 8px; }
+/* règle anti-coupe (12/12) : la case est un bloc (avant : une grille, où « height: 100% » ne comptait pas : l'image gardait sa hauteur et la case la coupait) ; l'image ne dépasse jamais sa case, sur tous les écrans */
+.apercu img { max-width: 100%; max-height: 100%; }
+.article.ap-large .article-bas { align-self: start; }
 html.apercus-fondu .apercu img { opacity: 0; transform: translateY(12px); transition: opacity .35s ease, transform .35s ease; }
 html.apercus-fondu .apercu.vu img { opacity: 1; transform: none; transition: opacity .6s ease, transform .7s cubic-bezier(.16, 1, .3, 1); }
 @media (prefers-reduced-motion: reduce) { html.apercus-fondu .apercu img, html.apercus-fondu .apercu.vu img { transform: none; } }
@@ -104,6 +110,7 @@ html.apercus-fondu .apercu.vu img { opacity: 1; transform: none; transition: opa
   .article h2 { font-size: 1rem; }
   .article p { font-size: .9rem; }
   .article-bas { align-self: start; }
+  .article.ap-large { grid-template-columns: 34px minmax(0, 1fr); grid-template-areas: "num txt" ". ap" ". bas"; }
 }
 .prix { font-weight: 600; }
 .bouton {
