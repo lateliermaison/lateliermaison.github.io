@@ -9,6 +9,9 @@
   var PINTEREST = /Pinterest/i.test(UA), ANDROID = /Android/i.test(UA);
   var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var cache = {};
+  // 24/12/2026 : améliorations allumées dans config.json -> "experience" (voir build.py)
+  var EXP = ' ' + (document.documentElement.getAttribute('data-exp') || '') + ' ';
+  function exp(nom) { return EXP.indexOf(' ' + nom + ' ') >= 0; }
 
   /* ---------- Nos propres appareils : exclus des statistiques (27/10/2026) ----------
      Le réglage de GoatCounter « #toggle-goatcounter » BASCULE à chaque chargement : si Safari recharge l'onglet
@@ -142,13 +145,14 @@
     }
     // le défilement choisit l'article du milieu, sauf pendant un survol à la souris ou juste après un choix
     suivreDefilement = function (li) {
-      if (!li || survole || Date.now() < bloqueJusqua) return;
+      if (!li || survole || ficheOuverte() || Date.now() < bloqueJusqua) return;
       choisir(li.dataset.n);
     };
     main.querySelectorAll('.pastille').forEach(function (b) {
       b.addEventListener('click', function () {
         var li = choisir(b.dataset.n);
         bloqueJusqua = Date.now() + 1200;  // le temps que la page arrive sur l'article
+        if (li && fichePossible()) { ouvrirFiche(main, +b.dataset.n, choisir); return; }
         if (li) li.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' });
       });
     });
@@ -207,7 +211,8 @@
     if (!cache[url]) cache[url] = fetch(url).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
       var doc = new DOMParser().parseFromString(t, 'text/html'), m = doc.querySelector('main');
       if (!m) throw 0;
-      m.querySelectorAll('img').forEach(function (i) { var x = new Image(); x.src = new URL(i.getAttribute('src'), new URL(url, location.href)).href; });
+      // images légères : seulement la grande image (avant : aussi tous les aperçus des deux looks voisins)
+      m.querySelectorAll(exp('images_legeres') ? '.scene img' : 'img').forEach(function (i) { var x = new Image(); x.src = new URL(i.getAttribute('src'), new URL(url, location.href)).href; });
       return { titre: doc.title, main: m };
     }).catch(function () { delete cache[url]; return null; });
     return cache[url];
@@ -321,11 +326,16 @@
   }
 
   // arrivée depuis la recherche sur un article : …/look-010.html#article-3 -> l'article est choisi et montré
+  function choisirArticle(main, n) {
+    main.querySelectorAll('.pastille.actif, .article.actif').forEach(function (x) { x.classList.remove('actif'); });
+    main.querySelectorAll('.pastille[data-n="' + n + '"], #article-' + n).forEach(function (x) { x.classList.add('actif'); });
+  }
   function arriveeArticle(main) {
     var m = /^#article-(\d+)$/.exec(location.hash);
     if (!m) return;
     var p = main.querySelector('.pastille[data-n="' + m[1] + '"]'), li = main.querySelector('#article-' + m[1]);
-    if (p) setTimeout(function () { p.click(); }, 80);
+    if (p && li && fichePossible()) setTimeout(function () { choisirArticle(main, m[1]); li.scrollIntoView({ block: 'center' }); }, 80);
+    else if (p) setTimeout(function () { p.click(); }, 80);
     else if (li) setTimeout(function () { li.click(); li.scrollIntoView({ block: 'center' }); }, 80);
   }
 
@@ -564,7 +574,256 @@
     });
   }
 
+  /* ---------- Fiche de l'article sur l'image (24/12/2026, « façon Apple ») ----------
+     Téléphone et tablette en portrait : toucher un numéro ouvre une fiche en bas de l'écran, l'image reste visible et
+     s'approche doucement de l'article. On passe d'un article à l'autre en glissant la fiche (ou avec les flèches), on la
+     ferme en la tirant vers le bas, avec la croix ou Échap. Les autres numéros restent touchables.
+     Ordinateur, tablette et téléphone en paysage : rien ne change (l'image est déjà à côté de la liste). */
+  var FICHE = null;
+  function ficheOuverte() { return !!(FICHE && FICHE.ouverte); }
+  function fichePossible() {
+    return exp('fiche') && !!window.matchMedia && matchMedia('(max-width: 899px)').matches
+      && !matchMedia('(orientation: landscape) and (max-height: 520px) and (min-width: 560px)').matches;
+  }
+  function creerFiche() {
+    var el = document.createElement('section');
+    el.className = 'fiche'; el.hidden = true; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Article du look');
+    var CH = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="', FIN = '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    el.innerHTML = '<div class="fiche-poignee" aria-hidden="true"></div><div class="fiche-haut"><p class="fiche-compte"></p>'
+      + '<button type="button" class="fiche-rond" data-pas="-1" aria-label="Article précédent">' + CH + 'M14.5 6 8.5 12l6 6' + FIN + '</button>'
+      + '<button type="button" class="fiche-rond" data-pas="1" aria-label="Article suivant">' + CH + 'M9.5 6l6 6-6 6' + FIN + '</button>'
+      + '<button type="button" class="fiche-rond fiche-fermer" aria-label="Fermer la fiche">' + CH + 'M7 7l10 10M17 7 7 17' + FIN + '</button></div>'
+      + '<div class="fiche-corps" aria-live="polite"></div>';
+    document.body.appendChild(el);
+    var tout = document.createElement('button'); tout.type = 'button'; tout.className = 'fiche-tout'; tout.hidden = true;
+    tout.innerHTML = CH + 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5' + FIN + '<span>Voir toute l\u2019image</span>';
+    tout.addEventListener('click', function () { fermerFiche(true); }); document.body.appendChild(tout);
+    document.addEventListener('click', function (ev) {
+      if (f.ouverte && ev.target.closest && ev.target.closest('.scene') && !ev.target.closest('button, a')) fermerFiche(true);
+    });
+    var f = FICHE = { tout: tout, el: el, corps: el.querySelector('.fiche-corps'), compte: el.querySelector('.fiche-compte'), ouverte: false, n: 0, main: null, choisir: null, obs: null };
+    el.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.pas) allerFiche(+b.dataset.pas); else if (b.classList.contains('fiche-fermer')) fermerFiche(true);
+      else if (b.classList.contains('fiche-suite')) { var d = f.corps.querySelector('.fiche-detail'); d.classList.add('entier'); b.remove(); placerDecor(); }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (!f.ouverte || document.documentElement.classList.contains('menu-actif') || document.documentElement.classList.contains('partage-actif')) return;
+      if (ev.key === 'Escape') fermerFiche(true);
+      else if (ev.key === 'ArrowRight' && el.contains(document.activeElement)) { ev.preventDefault(); allerFiche(1); }
+      else if (ev.key === 'ArrowLeft' && el.contains(document.activeElement)) { ev.preventDefault(); allerFiche(-1); }
+    });
+    // gestes : la fiche suit le doigt ; le glissement ne change pas de look (écouteurs de la page arrêtés ici)
+    var g = null;
+    el.addEventListener('touchstart', function (ev) { ev.stopPropagation(); if (ev.touches.length !== 1) { g = null; return; } var t = ev.touches[0]; g = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, dy: 0, m: null }; }, { passive: true });
+    el.addEventListener('touchmove', function (ev) {
+      ev.stopPropagation(); if (!g) return;
+      var t = ev.touches[0]; g.dx = t.clientX - g.x; g.dy = t.clientY - g.y;
+      if (!g.m) { if (Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) return; g.m = Math.abs(g.dx) > Math.abs(g.dy) ? 'h' : 'v'; el.classList.add('tire'); }
+      if (ev.cancelable) ev.preventDefault();
+      if (g.m === 'v') el.style.transform = 'translateY(' + (g.dy > 0 ? g.dy : g.dy * .12) + 'px)';
+      else { f.corps.style.transform = 'translateX(' + g.dx * .9 + 'px)'; f.corps.style.opacity = String(Math.max(.25, 1 - Math.abs(g.dx) / 260)); }
+    }, { passive: false });
+    function lacher(ev) {
+      ev.stopPropagation(); if (!g) return;
+      var h = g; g = null; el.classList.remove('tire');
+      if (!h.m) return;
+      var ms = Math.max(1, Date.now() - h.t);
+      if (h.m === 'v') { el.style.transform = ''; if (h.dy > 90 || (h.dy > 24 && h.dy / ms > .3)) fermerFiche(true); return; }
+      if (Math.abs(h.dx) > 60 || (Math.abs(h.dx) > 20 && Math.abs(h.dx) / ms > .45)) allerFiche(h.dx < 0 ? 1 : -1);
+      else { f.corps.style.transform = ''; f.corps.style.opacity = ''; }
+    }
+    el.addEventListener('touchend', lacher); el.addEventListener('touchcancel', lacher);
+    addEventListener('resize', function () { if (!f.ouverte) return; if (fichePossible()) placerDecor(); else fermerFiche(false); });
+    return f;
+  }
+  function remplirFiche(sens) {
+    var f = FICHE, li = f.main.querySelector('#article-' + f.n), nb = f.main.querySelectorAll('.article').length;
+    if (!li) return;
+    f.compte.textContent = 'Article ' + f.n + ' sur ' + nb;
+    var im = li.querySelector('.apercu img'), fig = li.querySelector('.apercu'), bas = li.querySelector('.article-bas').cloneNode(true), proche = bas.querySelector('.etiquette-proche');
+    var c = document.createElement('div'); c.className = 'fiche-article';
+    c.innerHTML = '<div class="fiche-tete">' + (im ? '<div class="fiche-image"><img alt=""></div>' : '') + '<div class="fiche-titres"><h2></h2></div></div><p class="fiche-detail"></p>';
+    if (im) { var i2 = c.querySelector('img'); i2.src = im.src; i2.alt = im.alt; if (fig.style.background) c.querySelector('.fiche-image').style.background = fig.style.background; }
+    c.querySelector('h2').textContent = li.querySelector('h2').textContent;
+    c.querySelector('.fiche-detail').textContent = li.querySelector('.article-txt p').textContent;
+    if (proche) c.querySelector('.fiche-titres').appendChild(proche);
+    bas.className = 'fiche-actions';
+    [].forEach.call(bas.querySelectorAll('.note-amazon'), function (x) { x.remove(); });
+    [].forEach.call(bas.querySelectorAll('[data-pret]'), function (x) { x.removeAttribute('data-pret'); });  // les liens copiés sont préparés à nouveau (appli Pinterest)
+    c.appendChild(bas);
+    f.corps.style.transform = ''; f.corps.style.opacity = '';
+    f.corps.replaceChildren(c); liensAmazon(c); majCoeurs();
+    var d = c.querySelector('.fiche-detail');
+    if (d.scrollHeight > d.clientHeight + 4) { var s = document.createElement('button'); s.type = 'button'; s.className = 'fiche-suite'; s.textContent = 'Lire la suite'; d.after(s); }
+    if (sens && c.animate) c.animate(RM ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateX(' + sens * 36 + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+  }
+  function placerDecor() {  // l'article touché vient au milieu de la partie visible de l'image, au-dessus de la fiche
+    var f = FICHE, sc = f.main.querySelector('.scene'), d = sc && sc.querySelector('.decor'), p = sc && sc.querySelector('.pastille[data-n="' + f.n + '"]');
+    if (!d) return;
+    var W = sc.offsetWidth, H = sc.offsetHeight, z = exp('zoom') && !RM ? 1.35 : 1;
+    var x = (p ? parseFloat(p.style.left) : 50) / 100 * W, y = (p ? parseFloat(p.style.top) : 50) / 100 * H;
+    function borne(v, a, b) { return Math.max(a, Math.min(b, v)); }
+    var tx = borne(W / 2 - x * z, W - W * z, 0), ty = borne(H / 2 - y * z, H - H * z, 0);
+    d.style.transform = z > 1 ? 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + z + ')' : '';
+    f.tout.style.bottom = f.el.offsetHeight + 12 + 'px';
+    var libre = innerHeight - f.el.offsetHeight, haut = sc.getBoundingClientRect().top + scrollY;
+    // l'image reste au maximum à l'écran ; on ne descend que si l'article serait caché par la fiche
+    var but = Math.max(0, Math.min(haut - 12, haut + H - libre + 12), Math.min(haut + H - libre + 12, haut + ty + y * z - libre * .62));
+    but = Math.max(but, haut + ty + y * z - libre + 92);  // petit écran : le numéro choisi reste au-dessus du bouton « Voir toute l'image »
+    if (Math.abs(but - scrollY) > 6) scrollTo({ top: but, behavior: RM ? 'auto' : 'smooth' });
+  }
+  function ouvrirFiche(main, n, choisir) {
+    var f = FICHE || creerFiche(), deja = f.ouverte, avant = f.n;
+    f.main = main; f.n = n; f.choisir = choisir;
+    f.el.hidden = false; f.tout.hidden = false; f.el.style.transform = '';
+    remplirFiche(deja ? (n === avant ? 0 : n > avant ? 1 : -1) : 0);
+    if (!deja) {
+      f.ouverte = true; void f.el.offsetWidth; f.el.classList.add('ouverte'); document.documentElement.classList.add('fiche-active');
+      f.el.focus({ preventScroll: true });
+      // on quitte l'image en faisant défiler la page : la fiche se range toute seule
+      if (window.IntersectionObserver) { f.obs = new IntersectionObserver(function (es) { if (!es[es.length - 1].isIntersecting) fermerFiche(false); }, { threshold: .12 }); f.obs.observe(main.querySelector('.scene')); }
+    }
+    placerDecor();
+  }
+  function allerFiche(pas) {
+    var f = FICHE, nb = f.main.querySelectorAll('.article').length;
+    f.n = ((f.n - 1 + pas + nb) % nb) + 1;
+    if (f.choisir) f.choisir(f.n);
+    remplirFiche(pas); placerDecor();
+  }
+  function montrerImage(main) {  // l'image entière revient au milieu de l'écran, sous le bandeau
+    var sc = main && main.querySelector('.scene'), e = document.querySelector('.entete'); if (!sc) return;
+    var h = e ? e.offsetHeight : 0, haut = sc.getBoundingClientRect().top + scrollY, but = Math.max(0, haut - h - Math.max(10, (innerHeight - h - sc.offsetHeight) / 2));
+    if (Math.abs(but - scrollY) > 6) scrollTo({ top: but, behavior: RM ? 'auto' : 'smooth' });
+  }
+  function fermerFiche(rendreFocus) {
+    var f = FICHE; if (!f || !f.ouverte) return;
+    f.ouverte = false; if (f.obs) f.obs.disconnect();
+    f.el.classList.remove('ouverte'); f.el.style.transform = ''; document.documentElement.classList.remove('fiche-active');
+    var d = f.main && f.main.querySelector('.decor'); if (d) d.style.transform = '';
+    var p = f.main && f.main.querySelector('.pastille[data-n="' + f.n + '"]');
+    if (rendreFocus && p && p.isConnected) p.focus({ preventScroll: true });
+    if (rendreFocus) montrerImage(f.main);
+    setTimeout(function () { if (!f.ouverte) { f.el.hidden = true; f.tout.hidden = true; } }, 360);
+  }
+
+  /* ---------- Mes envies (24/12/2026) ----------
+     Looks et articles gardés d'un cœur. La liste reste sur l'appareil (localStorage « am_envies »), rien n'est envoyé.
+     Elle ne contient que des numéros (« look-016 », « look-016/3 ») : noms, images et liens viennent d'envies.json, toujours à jour. */
+  function lireEnvies() { try { var v = JSON.parse(localStorage.getItem('am_envies') || '[]'); return Array.isArray(v) ? v.filter(function (x) { return /^look-\d{3}(\/\d+)?$/.test(x); }) : []; } catch (e) { return []; } }
+  function ecrireEnvies(l) { try { localStorage.setItem('am_envies', JSON.stringify(l.slice(0, 300))); return true; } catch (e) { return false; } }
+  function majCoeurs() {
+    var l = lireEnvies();
+    document.querySelectorAll('[data-envie]').forEach(function (b) {
+      var oui = l.indexOf(b.dataset.envie) >= 0, s = b.querySelector('span');
+      b.setAttribute('aria-pressed', oui ? 'true' : 'false');
+      if (s) s.textContent = oui ? 'Dans mes envies' : 'Garder ce look';
+    });
+    document.querySelectorAll('[data-envies-nb]').forEach(function (n) { n.hidden = !l.length; n.textContent = l.length; });
+    var m = document.querySelector('.menu-bouton'); if (m) m.classList.toggle('a-des-envies', l.length > 0);
+    var h = document.querySelector('.envies-entete'); if (h) h.setAttribute('aria-label', 'Mes envies' + (l.length ? ' (' + l.length + ')' : ''));
+  }
+  var toastEnvies = null, toastMinuteur = null;
+  function direEnvies(texte, action, faire) {
+    if (!toastEnvies) { toastEnvies = document.createElement('div'); toastEnvies.className = 'toast-envies'; toastEnvies.setAttribute('role', 'status'); document.body.appendChild(toastEnvies); }
+    toastEnvies.textContent = texte;
+    if (action) {
+      var b = document.createElement(typeof faire === 'string' ? 'a' : 'button'); b.textContent = action;
+      if (typeof faire === 'string') b.href = faire; else { b.type = 'button'; b.addEventListener('click', function () { faire(); toastEnvies.classList.remove('visible'); }); }
+      toastEnvies.appendChild(b);
+    }
+    void toastEnvies.offsetWidth; toastEnvies.classList.add('visible');
+    clearTimeout(toastMinuteur); toastMinuteur = setTimeout(function () { toastEnvies.classList.remove('visible'); }, 4200);
+  }
+  function envies() {
+    if (!exp('envies')) return;
+    document.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-envie]'); if (!b) return;
+      ev.preventDefault();
+      var l = lireEnvies(), k = b.dataset.envie, i = l.indexOf(k);
+      if (i >= 0) l.splice(i, 1); else l.unshift(k);
+      if (!ecrireEnvies(l)) { direEnvies('Votre navigateur ne permet pas de garder une liste.'); return; }
+      majCoeurs();
+      var svg = b.querySelector('.coeur');
+      if (i < 0 && !RM && svg && svg.animate) svg.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.22)', offset: .45 }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+      if (document.getElementById('envies')) { dessinerEnvies(); if (i >= 0) direEnvies('Retiré de vos envies.', 'Annuler', function () { ecrireEnvies([k].concat(lireEnvies())); majCoeurs(); dessinerEnvies(); }); }
+      else if (i < 0) direEnvies('Ajouté à vos envies.', 'Voir', new URL(RACINE + 'mes-envies.html', location.href).href);
+    });
+    addEventListener('storage', function (ev) { if (ev.key === 'am_envies') { majCoeurs(); dessinerEnvies(); } });
+    addEventListener('pageshow', function (ev) { if (ev.persisted) { majCoeurs(); dessinerEnvies(); } });
+    majCoeurs(); dessinerEnvies();
+  }
+  var DONNEES_ENVIES = null;
+  function codeEnvies(l) { return l.map(function (k) { return k.slice(5).replace('/', '-'); }).join('.'); }  // look-016/3 -> 016-3
+  function listeRecue() {
+    var m = /^#liste=([\d.-]+)$/.exec(location.hash); if (!m) return null;
+    return m[1].split('.').filter(function (x) { return /^\d{3}(-\d+)?$/.test(x); }).map(function (x) { return 'look-' + x.replace('-', '/'); });
+  }
+  function confirmerEffacer(nl, na, oui) {
+    var q = 'Voulez-vous vraiment effacer toute votre liste ?', quoi = [];
+    if (nl) quoi.push(nl + (nl > 1 ? ' looks' : ' look')); if (na) quoi.push(na + (na > 1 ? ' articles' : ' article'));
+    var d = document.createElement('dialog');
+    if (!d.showModal) { if (confirm(q)) oui(); return; }
+    d.className = 'question'; d.setAttribute('aria-labelledby', 'question-titre'); d.setAttribute('aria-describedby', 'question-texte');
+    d.innerHTML = '<h2 id="question-titre">' + q + '</h2><p id="question-texte">' + quoi.join(' et ') + (nl + na > 1 ? ' vont disparaître' : ' va disparaître') + ' de vos envies.</p>'
+      + '<div class="question-choix"><button type="button" class="question-non">Garder ma liste</button><button type="button" class="question-oui">Oui, tout effacer</button></div>';
+    document.body.appendChild(d);
+    d.addEventListener('close', function () { d.remove(); });
+    d.addEventListener('click', function (ev) {
+      if (ev.target === d || ev.target.closest('.question-non')) d.close();
+      else if (ev.target.closest('.question-oui')) { d.close(); oui(); }
+    });
+    d.tabIndex = -1; d.showModal(); d.focus();  // pas de cadre doré sur un bouton au toucher ; Tab va au premier bouton
+  }
+  function dessinerEnvies() {
+    var page = document.getElementById('envies'); if (!page) return;
+    var boite = page.querySelector('.envies-contenu'), intro = page.querySelector('.envies-intro');
+    if (!DONNEES_ENVIES) DONNEES_ENVIES = fetch(RACINE + 'envies.json').then(function (r) { if (!r.ok) throw 0; return r.json(); });
+    DONNEES_ENVIES.then(function (D) {
+      var recue = listeRecue(), l = (recue || lireEnvies()).filter(function (k) { var p = k.split('/'); return D[p[0]] && (!p[1] || D[p[0]].articles[p[1] - 1]); });
+      var looks = l.filter(function (k) { return k.indexOf('/') < 0; }), arts = l.filter(function (k) { return k.indexOf('/') > 0; }), h = '';
+      var E = echapper, COEUR = '<svg class="coeur" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+      function coeur(k, nom, cl) { return '<button type="button" class="' + cl + '" data-envie="' + k + '" aria-pressed="false" aria-label="Garder dans mes envies : ' + E(nom) + '">' + COEUR + '</button>'; }
+      page.querySelector('h1').textContent = recue ? 'Votre liste d\u2019envies' : 'Mes envies';
+      intro.textContent = recue ? 'Ajoutez-la à vos envies pour la garder sur cet appareil.' : 'Vos looks et articles préférés, gardés sur cet appareil.';
+      if (!l.length) {
+        intro.hidden = true;
+        h = '<div class="envies-vide">' + COEUR + '<p>Touchez le cœur d\u2019un look ou d\u2019un article : il vous attendra ici.</p><a class="bouton" href="index.html#les-looks">Choisir un look</a></div>';
+      } else {
+        intro.hidden = false;
+        h = '<p class="envies-actions">' + (recue ? '<button type="button" class="bouton" data-garder-liste>Ajouter à mes envies</button>'
+          : '<button type="button" class="bouton" data-envoyer-liste>Envoyer ma liste</button><button type="button" class="envies-effacer" data-effacer-liste>Tout effacer</button>') + '</p>';
+        if (looks.length) h += '<h2>' + looks.length + (looks.length > 1 ? ' looks' : ' look') + '</h2><div class="grille">' + looks.map(function (k) {
+          var x = D[k]; return '<div class="envies-look"><a class="carte" href="looks/' + k + '.html"><figure><img src="' + E(x.img) + '" alt="' + E(x.alt) + '" width="540" height="810" loading="lazy"></figure><h3>' + E(x.titre) + '</h3><p>' + x.articles.length + ' articles</p></a><div class="envies-coin">' + coeur(k, x.titre, 'coeur-rond') + '</div></div>';
+        }).join('') + '</div>';
+        if (arts.length) h += '<h2>' + arts.length + (arts.length > 1 ? ' articles' : ' article') + '</h2><ul class="envies-articles">' + arts.map(function (k) {
+          var p = k.split('/'), x = D[p[0]], a = x.articles[p[1] - 1], n2 = ('0' + p[1]).slice(-2);
+          return '<li>' + (a.img ? '<img src="assets/img/apercus/' + p[0] + '-' + n2 + '.jpg" alt="" loading="lazy">' : '<span></span>') + '<div><h3>' + E(a.nom) + '</h3><p><a href="looks/' + p[0] + '.html#article-' + p[1] + '">' + E(x.titre) + '</a>' + (a.proche ? '<br><em>Article proche de celui de l\u2019image</em>' : '') + '</p><div class="envies-liens">'
+            + a.liens.map(function (y, i) { return '<a class="bouton" href="' + E(y[1]) + '" rel="sponsored nofollow noopener" target="_blank" data-gc="amazon/' + p[0] + '/' + n2 + (a.multi ? '-' + (i + 1) : '') + '" data-gc-titre="' + E(x.titre + ' · n°' + p[1] + ' ' + a.nom + (a.multi ? ' (' + y[0] + ')' : '')) + '">' + E(y[0]) + '</a>'; }).join('')
+            + '</div></div>' + coeur(k, a.nom, 'coeur-article') + '</li>';
+        }).join('') + '</ul>';
+      }
+      if (l.length && !recue) h += '<section class="envies-garder"><h2>Retrouver ma liste plus tard</h2><p>Elle reste sur cet appareil, sans compte. Pour l\u2019avoir partout, gardez votre lien\u00a0: il contient toute la liste du moment.</p><p class="envies-actions"><a class="bouton" data-mail-liste href="#">Me l\u2019envoyer par e-mail</a><button type="button" class="envies-effacer" data-copier-liste>Copier mon lien</button></p></section>';
+      boite.innerHTML = h; majCoeurs(); liensAmazon(boite);
+      var lien = location.href.split('#')[0].split('?')[0] + '#liste=' + codeEnvies(l), mail = boite.querySelector('[data-mail-liste]'), cop = boite.querySelector('[data-copier-liste]');
+      if (mail) mail.href = 'mailto:?subject=' + encodeURIComponent('Mes envies déco, L\u2019Atelier Maison') + '&body=' + encodeURIComponent('Ma liste d\u2019envies :\n' + lien + '\n\nOuvrez ce lien puis touchez « Ajouter à mes envies ».');
+      function copierLien() { direEnvies(copierTexte(lien) === false ? 'Copie impossible sur ce navigateur.' : 'Lien de votre liste copié.'); }
+      if (cop) cop.addEventListener('click', copierLien);
+      var env = boite.querySelector('[data-envoyer-liste]'), eff = boite.querySelector('[data-effacer-liste]'), gar = boite.querySelector('[data-garder-liste]');
+      if (env) env.addEventListener('click', function () {
+        if (TACTILE && navigator.share) navigator.share({ title: 'Mes envies déco', url: lien }).catch(function () {});
+        else copierLien();
+      });
+      if (eff) eff.addEventListener('click', function () {
+        confirmerEffacer(looks.length, arts.length, function () { var av = lireEnvies(); ecrireEnvies([]); majCoeurs(); dessinerEnvies(); direEnvies('Liste effacée.', 'Annuler', function () { ecrireEnvies(av); majCoeurs(); dessinerEnvies(); }); });
+      });
+      if (gar) gar.addEventListener('click', function () { var a = lireEnvies(); ecrireEnvies(a.concat(l.filter(function (k) { return a.indexOf(k) < 0; }))); history.replaceState(null, '', location.pathname); majCoeurs(); dessinerEnvies(); direEnvies('Liste ajoutée à vos envies.'); });
+    }).catch(function () { DONNEES_ENVIES = null; boite.innerHTML = '<p>La liste ne s\u2019est pas chargée. Vérifiez votre connexion, puis rechargez la page.</p>'; });
+  }
+
   function initPage(main) {
+    fermerFiche(false); if (exp('envies')) majCoeurs();
     partage(main); adapterNavigation(main); pastilles(main); apercus(main); espacerPastilles(main); imageCalme(main); fleche(main); liensAmazon(main); arriveeAmazon(main); arriveeArticle(main); prechargerVoisins();
     // « Tous les looks » : l'accueil se placera sur la carte de ce look (10/11/2026)
     var r = main.querySelector('.retour');
@@ -696,18 +955,35 @@
       }
     }
     var annuler = document.querySelector('.recherche-annuler'), rechercheIds = null, rechercheTexte = '';
+    // filtre par couleur (24/12/2026) : se combine avec la pièce ; retoucher la couleur choisie l'enlève
+    var couleur = '', ronds = [].slice.call(document.querySelectorAll('.couleur')), sansCouleur = document.querySelector('.couleur-enlever');
+    if (sansCouleur) sansCouleur.addEventListener('click', function () { var b = ronds.filter(function (x) { return x.dataset.couleur === couleur; })[0]; couleur = ''; changer(catActive(), null); if (b) b.focus({ preventScroll: true }); });
+    function dansPiece(c, cat) { return cat === 'recherche' ? rechercheIds.indexOf(c.dataset.id) >= 0 : cat === 'tous' || (' ' + c.dataset.cats + ' ').indexOf(' ' + cat + ' ') >= 0; }
+    function deCouleur(c, k) { return !k || (' ' + (c.dataset.couleurs || '') + ' ').indexOf(' ' + k + ' ') >= 0; }
+    function catActive() { if (rechercheIds) return 'recherche'; var a = document.querySelector('.filtre[aria-current]'); return a ? a.dataset.cat : 'tous'; }
+    ronds.forEach(function (b) { b.addEventListener('click', function () { if (b.getAttribute('aria-disabled') === 'true') return; couleur = couleur === b.dataset.couleur ? '' : b.dataset.couleur; changer(catActive(), null); }); });
     function appliquer(cat, ordre, garderAdresse) {
       cat = cat || 'tous'; ordre = ordre || (tri ? tri.value : 'recents');
       if (cat !== 'recherche') { rechercheIds = null; rechercheTexte = ''; }
       if (tri) tri.value = ordre;
       cartes.sort(function (a, b) {
         var x = (a.dataset.date || '') + String(1000 + +a.dataset.num), y = (b.dataset.date || '') + String(1000 + +b.dataset.num);
+        if (ordre !== 'anciens' && exp('noel_apres_fetes')) return a.dataset.rang - b.dataset.rang;  // ordre de build.py (Noël à la fin hors saison)
         return ordre === 'anciens' ? (x < y ? -1 : 1) : (x < y ? 1 : -1);
       });
       var n = 0;
+      // la couleur choisie n'existe pas dans la nouvelle pièce : on l'enlève, jamais de page vide
+      if (couleur && !cartes.some(function (c) { return dansPiece(c, cat) && deCouleur(c, couleur); })) couleur = '';
+      var nomCouleur = '';
+      ronds.forEach(function (b) {
+        var k = b.dataset.couleur, nb = cartes.filter(function (c) { return dansPiece(c, cat) && deCouleur(c, k); }).length, oui = k === couleur;
+        b.setAttribute('aria-pressed', oui ? 'true' : 'false'); if (nb) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true');
+        b.setAttribute('aria-label', b.dataset.nom + ', ' + nb + (nb > 1 ? ' looks' : ' look'));
+        if (oui) nomCouleur = b.dataset.nom;
+      });
+      if (sansCouleur) { sansCouleur.hidden = !nomCouleur; sansCouleur.querySelector('span').textContent = nomCouleur; sansCouleur.setAttribute('aria-label', 'Enlever la couleur ' + nomCouleur.toLowerCase()); }
       cartes.forEach(function (c) {
-        var ok = cat === 'recherche' ? rechercheIds.indexOf(c.dataset.id) >= 0
-          : cat === 'tous' || (' ' + c.dataset.cats + ' ').indexOf(' ' + cat + ' ') >= 0;
+        var ok = dansPiece(c, cat) && deCouleur(c, couleur);
         c.hidden = !ok; if (ok) n++;
         if (c.dataset.href) c.setAttribute('href', c.dataset.href + (cat === 'tous' || cat === 'recherche' ? '' : '?piece=' + cat));
         grille.appendChild(c);
@@ -730,6 +1006,7 @@
         var q = [];
         if (cat === 'recherche') q.push('q=' + encodeURIComponent(rechercheTexte));
         else if (cat !== 'tous') q.push('piece=' + cat);
+        if (couleur) q.push('couleur=' + couleur);
         if (ordre !== 'recents') q.push('tri=' + ordre);
         history.replaceState(history.state, '', location.pathname + (q.length ? '?' + q.join('&') : ''));
       }
@@ -740,7 +1017,7 @@
       rechercheIds = ids; rechercheTexte = texte;
       if (garderAdresse) appliquer('recherche', null, true); else changer('recherche', null, true);
     };
-    if (annuler) annuler.addEventListener('click', function () { changer('tous'); var c = document.querySelector('.accueil-recherche input'); if (c) { c.value = ''; c.dispatchEvent(new Event('input')); } });
+    if (annuler) annuler.addEventListener('click', function () { couleur = ''; changer('tous'); var c = document.querySelector('.accueil-recherche input'); if (c) { c.value = ''; c.dispatchEvent(new Event('input')); } });
     var p = new URLSearchParams(location.search);
     grille.addEventListener('click', function (ev) {
       var c = ev.target.closest && ev.target.closest('.carte');
@@ -753,16 +1030,20 @@
     // image est déjà celle de la carte). Au toucher d'une carte, sa page part tout de suite. Rien si l'économie de
     // données est demandée ou la connexion très lente.
     var dejaCharge = {}, cnx = navigator.connection || {}, econome = cnx.saveData || /2g/.test(cnx.effectiveType || '');
-    function prechargerCarte(c) {
+    var imageDemandee = {};
+    function prechargerCarte(c, grande) {
       var u = c && c.href;
+      if (u && grande && exp('images_legeres') && !imageDemandee[u]) {  // la grande image part dès le toucher de la carte
+        imageDemandee[u] = true; var g0 = c.querySelector('img'); if (g0) { var y0 = new Image(); y0.src = g0.src; }
+      }
       if (!u || dejaCharge[u]) return;
       dejaCharge[u] = true;
       try { fetch(u, { credentials: 'same-origin' }).catch(function () {}); } catch (e) {}
     }
     function carteDe(ev) { return ev.target.closest && ev.target.closest('.carte'); }
-    grille.addEventListener('touchstart', function (ev) { prechargerCarte(carteDe(ev)); }, { passive: true });
-    grille.addEventListener('pointerdown', function (ev) { prechargerCarte(carteDe(ev)); });
-    grille.addEventListener('mouseover', function (ev) { prechargerCarte(carteDe(ev)); });
+    grille.addEventListener('touchstart', function (ev) { prechargerCarte(carteDe(ev), true); }, { passive: true });
+    grille.addEventListener('pointerdown', function (ev) { prechargerCarte(carteDe(ev), true); });
+    grille.addEventListener('mouseover', function (ev) { prechargerCarte(carteDe(ev), true); });
     if (!econome && 'IntersectionObserver' in window) {
       var plus_tard = window.requestIdleCallback || function (f) { return setTimeout(f, 200); };
       var obs = new IntersectionObserver(function (es) {
@@ -772,6 +1053,7 @@
     }
     var depart = p.get('piece') || 'tous';
     if (!liens.some(function (a) { return a.dataset.cat === depart; })) depart = 'tous';
+    if (ronds.some(function (b) { return b.dataset.couleur === p.get('couleur'); })) couleur = p.get('couleur');
     appliquer(depart, p.get('tri') === 'anciens' ? 'anciens' : 'recents', true);
     rail();
     // retour depuis un look (« Tous les looks », 10/11/2026) : on revient sur la grille, à la carte du look qu'on regardait
@@ -1914,6 +2196,8 @@
         main.parentNode.replaceChild(neuf, main);
         if (fig) fig.style.visibility = '';
         document.title = p.titre; window.scrollTo(0, 0);
+        var sc0 = neuf.querySelector('.scene img');
+        if (sc0 && img && exp('images_legeres')) sc0.style.background = 'url("' + (img.currentSrc || img.src) + '") center / cover';  // la petite image dessous, le temps que la grande arrive
         var sc = neuf.querySelector('.scene'), r1 = sc && sc.getBoundingClientRect(), fins = [fondu(neuf, 0, 1, 340, v ? 60 : 0)];
         retenirScene(sc);
         if (v && visible(r1)) {
@@ -2022,7 +2306,7 @@
   function demarrer() {
     hautDePage(); logoAnime();
     bandeauPinterest(); temoinExclu(); filtres(); menuSite(); rechercheSite(); texteRechercheAjuste(); ideesVivantes(); demoAtelier(); introAccueil(); murLooks(); enteteCollante();
-    noterLook();
+    noterLook(); envies();
     var main = document.querySelector('main');
     if (main) { if (main.querySelector('.look')) { initPage(main); apparitionPastilles(main, 180); } else liensAmazon(main); }
     carrousel();
